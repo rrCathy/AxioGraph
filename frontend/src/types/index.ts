@@ -202,18 +202,12 @@ export interface TocItem {
 }
 
 export interface BookStructure {
-  title: string | null
-  author: string | null
-  publisher: string | null
   offset: number | null
-  offset_confidence?: number
   source: string | null
-  /** Top-level outline only — the structure editor + chapter nodes. */
+  /** Top-level outline. */
   toc: TocItem[]
   /** Every parsed level — the TOC navigation tree. */
   toc_full?: TocItem[]
-  confirmed?: boolean
-  updated_at?: string
 }
 
 export interface AutoFailWindow {

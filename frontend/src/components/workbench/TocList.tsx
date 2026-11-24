@@ -1,18 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import * as api from '../../services/api'
 import { useI18n } from '../../i18n/useI18n'
-import Button from '../ui/Button'
 import EmptyState from '../ui/EmptyState'
 import type { BookStructure, TocItem } from '../../types'
 
 interface Props {
   bookId: string
   pageNo: number
-  /** Changing this key makes the list reload its saved structure. */
-  refreshKey?: number
   onJump: (pdfPage: number) => void
-  /** Shown when no TOC exists yet — usually "open the structure tab". */
-  onOpenStructure: () => void
 }
 
 interface TocNode {
@@ -50,7 +45,7 @@ function subtreeHasPage(node: TocNode, pageNo: number): boolean {
 /** Embedded TOC outline for the LEFT function column: the saved book
  *  structure as a collapsible tree with entry numbers; the current page's
  *  path stays expanded, deeper levels start collapsed. */
-export default function TocList({ bookId, pageNo, refreshKey = 0, onJump, onOpenStructure }: Props) {
+export default function TocList({ bookId, pageNo, onJump }: Props) {
   const { t } = useI18n()
   const [st, setSt] = useState<BookStructure | null>(null)
   const [loading, setLoading] = useState(false)
@@ -64,7 +59,7 @@ export default function TocList({ bookId, pageNo, refreshKey = 0, onJump, onOpen
       .catch(() => { if (!cancelled) setSt(null) })
       .finally(() => { if (!cancelled) setLoading(false) })
     return () => { cancelled = true }
-  }, [bookId, refreshKey])
+  }, [bookId])
 
   const offset = st?.offset ?? null
   const fullToc = st?.toc_full?.length ? st.toc_full : (st?.toc || [])
@@ -148,11 +143,8 @@ export default function TocList({ bookId, pageNo, refreshKey = 0, onJump, onOpen
   const toc = fullToc
   if (toc.length === 0) {
     return (
-      <div className="p-4 flex flex-col gap-3">
+      <div className="p-4">
         <EmptyState>{t('workbench.tocEmpty')}</EmptyState>
-        <Button size="sm" variant="primary" onClick={onOpenStructure}>
-          {t('workbench.tocGoStructure')}
-        </Button>
       </div>
     )
   }

@@ -211,43 +211,6 @@ export async function getStructure(bookId: string) {
   return res.json()
 }
 
-export async function detectStructure(bookId: string,
-                                      signal?: AbortSignal, taskId?: string) {
-  const res = await fetch(`${BASE}/books/${bookId}/structure/detect`, {
-    method: 'POST',
-    headers: taskId ? { 'X-Task-Id': taskId } : undefined,
-    signal,
-  })
-  if (!res.ok) throw new Error(`${res.status}: ${await res.text()}`)
-  return res.json()
-}
-
-export async function saveStructure(bookId: string, data: unknown) {
-  const res = await fetch(`${BASE}/books/${bookId}/structure`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(data),
-  })
-  if (!res.ok) throw new Error(`${res.status}: ${await res.text()}`)
-  return res.json()
-}
-
-export async function confirmStructure(bookId: string) {
-  const res = await fetch(`${BASE}/books/${bookId}/structure/confirm`, { method: 'POST' })
-  if (!res.ok) throw new Error(`${res.status}: ${await res.text()}`)
-  return res.json()
-}
-
-export async function parseTocPage(bookId: string, pageNo: number) {
-  const res = await fetch(`${BASE}/books/${bookId}/structure/toc-page`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ page_no: pageNo }),
-  })
-  if (!res.ok) throw new Error(`${res.status}: ${await res.text()}`)
-  return res.json()
-}
-
 export async function visionOcr(bookId: string, pageNo: number,
                                 taskId?: string, signal?: AbortSignal) {
   const res = await fetch(`${BASE}/books/${bookId}/pages/${pageNo}/vision-ocr`, {

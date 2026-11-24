@@ -13,7 +13,6 @@ import {
   QuoteStrip, PageViewer, LayoutBar, EnvironmentList, LongTaskStatus, UndoToast,
   MergePreview, RelationNote, ConfirmedSummary,
 } from './workbench/WorkbenchPanels'
-import StructurePanel from './workbench/StructurePanel'
 import TocList from './workbench/TocList'
 import PromoteDialog from './workbench/PromoteDialog'
 import type { PromoteInit } from './workbench/PromoteDialog'
@@ -21,7 +20,6 @@ import AskDialog from './workbench/AskDialog'
 import AiReviewPanel from './workbench/AiReviewPanel'
 
 type RightTab = 'text' | 'candidates' | 'ai'
-type LeftTab = 'toc' | 'structure'
 
 interface UndoState { label: string; run: () => void }
 
@@ -51,10 +49,8 @@ export default function Workbench() {
   const [narrow, setNarrow] = useState(() => window.innerWidth < 1200)
   const [narrowView, setNarrowView] = useState<'page' | 'text'>('text')
 
-  // Left function column: tab + narrow-screen drawer visibility
-  const [leftTab, setLeftTab] = useState<LeftTab>('toc')
+  // Left function column: narrow-screen drawer visibility
   const [funcOpen, setFuncOpen] = useState(false)
-  const [structRefreshKey, setStructRefreshKey] = useState(0)
   const [autoOpen, setAutoOpen] = useState(false)
   const [moreActionsOpen, setMoreActionsOpen] = useState(false)
   const [autoStatus, setAutoStatus] = useState<AutoStatus | null>(null)
@@ -927,18 +923,9 @@ export default function Workbench() {
             )}
 
             <div className="shrink-0 flex items-center border-b border-ag-line1">
-              {([['toc', t('workbench.tocTitle')], ['structure', t('workbench.structure')]] as [LeftTab, string][]).map(([k, label]) => (
-                <button
-                  key={k}
-                  onClick={() => setLeftTab(k)}
-                  aria-selected={leftTab === k}
-                  className={`ag-focus-ring flex-1 py-1.5 text-caption border-b-2 transition-colors ${
-                    leftTab === k ? 'border-ag-cinnabar text-ag-ink1 font-medium' : 'border-transparent text-ag-ink3 hover:text-ag-ink1'
-                  }`}
-                >
-                  {label}
-                </button>
-              ))}
+              <span className="flex-1 py-1.5 px-3 text-caption text-ag-ink1 font-medium">
+                {t('workbench.tocTitle')}
+              </span>
               {narrow && (
                 <button
                   onClick={() => setFuncOpen(false)}
@@ -951,25 +938,13 @@ export default function Workbench() {
             </div>
 
             <div className="flex-1 min-h-0 flex flex-col">
-              {leftTab === 'toc' && (
-                <div className="flex-1 min-h-0 overflow-auto">
-                  <TocList
-                    bookId={bookId ?? ''}
-                    pageNo={pageNo}
-                    refreshKey={structRefreshKey}
-                    onJump={(p) => goPage(Math.max(1, Math.min(p, total || p)))}
-                    onOpenStructure={() => setLeftTab('structure')}
-                  />
-                </div>
-              )}
-              {leftTab === 'structure' && (
-                <StructurePanel
+              <div className="flex-1 min-h-0 overflow-auto">
+                <TocList
                   bookId={bookId ?? ''}
-                  refreshKey={structRefreshKey}
+                  pageNo={pageNo}
                   onJump={(p) => goPage(Math.max(1, Math.min(p, total || p)))}
-                  onConfirmed={() => setStructRefreshKey((k) => k + 1)}
                 />
-              )}
+              </div>
             </div>
 
             <div className="shrink-0 px-2.5 py-2 text-micro text-ag-ink3 leading-relaxed border-t border-ag-line1">
