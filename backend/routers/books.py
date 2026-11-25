@@ -1,3 +1,4 @@
+import re
 import uuid
 from fastapi import APIRouter, UploadFile, File, HTTPException
 from pydantic import BaseModel
@@ -7,6 +8,25 @@ from pathlib import Path
 import page_service as ps
 
 router = APIRouter(prefix="/api/books", tags=["books"])
+
+# Download/conversion tools often hand out anonymous hex filenames; the PDF
+# metadata title is the only human-readable name available then.
+_UUIDISH_RE = re.compile(
+    r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+)
+
+
+def _title_from_metadata(path: Path) -> str | None:
+    try:
+        import pymupdf
+        with pymupdf.open(str(path)) as doc:
+            t = ((doc.metadata or {}).get("title") or "").strip()
+        t = re.sub(r"\.(djvu|djv|pdf)$", "", t, flags=re.I).strip()
+        # pdf→djvu converters leave "… (ISBN …)(NNNs)" tails; trim those anywhere.
+        t = re.sub(r"\s*\((?:ISBN[^)]*|\d{1,4}s)\)", "", t).strip()
+        return t or None
+    except Exception:
+        return None
 
 
 class BookResponse(BaseModel):
@@ -37,6 +57,10 @@ async def upload_book(file: UploadFile = File(...)):
     filepath.write_bytes(content)
 
     title = file.filename.replace(".pdf", "").replace("_", " ").strip()
+    if (not title or _UUIDISH_RE.match(title.replace(" ", ""))):
+        meta_title = _title_from_metadata(filepath)
+        if meta_title:
+            title = meta_title
 
     conn = get_db()
     conn.execute(
