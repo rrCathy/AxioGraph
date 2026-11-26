@@ -14,9 +14,14 @@ from pydantic import BaseModel
 
 from database import get_db
 import graph_store as gs
+import page_service as ps
 import section_context as sc
 
 router = APIRouter(tags=["enrich"])
+
+_NO_TEXT_LAYER = (
+    "page has no text layer (scanned page) — view only, extraction disabled"
+)
 
 
 class RelationIn(BaseModel):
@@ -70,6 +75,8 @@ def _require_book(book_id: str):
 def promote(book_id: str, body: PromoteRequest):
     """Direct human promotion into the graph (no candidate queue)."""
     _require_book(book_id)
+    if body.page_start is not None and not ps.page_has_text_layer(book_id, body.page_start):
+        raise HTTPException(422, _NO_TEXT_LAYER)
     result = gs.promote_node(
         book_id, body.entity_type, body.name, body.content,
         body.quote, body.page_start, body.page_end,
@@ -193,6 +200,8 @@ def ask_section(book_id: str, body: AskSectionRequest):
     _require_book(book_id)
     if not (body.question or "").strip():
         raise HTTPException(400, "question is required")
+    if not ps.page_has_text_layer(book_id, body.page_no):
+        raise HTTPException(422, _NO_TEXT_LAYER)
     ctx = sc.build_section_context(book_id, body.page_no)
     from services.llm import get_llm
 
@@ -279,6 +288,8 @@ class AiReviewRequest(BaseModel):
 def ai_read(book_id: str, body: AiReadRequest):
     """Manual "已读" trigger: extract this page's entities as ai_pending."""
     _require_book(book_id)
+    if not ps.page_has_text_layer(book_id, body.page_no):
+        raise HTTPException(422, _NO_TEXT_LAYER)
     import ai_flow
     try:
         return ai_flow.read_page(book_id, body.page_no)

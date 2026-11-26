@@ -38,6 +38,29 @@ def text_quality(text: str) -> float:
     return round(max(0.0, 1.0 - penalty), 3)
 
 
+def page_has_text_layer(book_id: str, page_no: int) -> bool:
+    """False for scanned pages: per product rule they are view-only."""
+    conn = get_db()
+    row = conn.execute(
+        "SELECT COALESCE(quality, 0) FROM pages WHERE book_id = ? AND page_no = ?",
+        (book_id, page_no),
+    ).fetchone()
+    conn.close()
+    return bool(row) and row[0] >= BAD_PAGE_QUALITY
+
+
+def window_has_text_layer(book_id: str, start: int, end: int) -> bool:
+    """True when at least one page in the inclusive window has a text layer."""
+    conn = get_db()
+    row = conn.execute(
+        "SELECT COUNT(*) FROM pages WHERE book_id = ? AND page_no BETWEEN ? AND ? "
+        "AND COALESCE(quality, 0) >= ?",
+        (book_id, start, end, BAD_PAGE_QUALITY),
+    ).fetchone()
+    conn.close()
+    return bool(row and row[0])
+
+
 def _blocks(page) -> list[dict]:
     out = []
     for block in page.get_text("dict").get("blocks", []):
@@ -231,12 +254,16 @@ def prefetch_layout(book_id: str, page_nos: list[int]) -> None:
 def ensure_layout(book_id: str, page_no: int) -> dict | None:
     """Lazily build and cache the typed layout for one page. Layout is derived
     from the PDF, so it never depends on a possibly-edited flat text dump.
-    Cached layouts from older pipeline versions are rebuilt transparently."""
+    Cached layouts from older pipeline versions are rebuilt transparently.
+
+    Pages without a text layer (scanned pages) never get OCR'd: per product
+    rule they are view-only, so extraction features never run on them."""
     import page_layout as L  # local import: page_layout imports this module
 
     conn = get_db()
     row = conn.execute(
-        "SELECT layout_json FROM pages WHERE book_id = ? AND page_no = ?",
+        "SELECT layout_json, COALESCE(quality, 0) AS quality FROM pages "
+        "WHERE book_id = ? AND page_no = ?",
         (book_id, page_no),
     ).fetchone()
     conn.close()
@@ -249,6 +276,8 @@ def ensure_layout(book_id: str, page_no: int) -> dict | None:
                 return cached
         except (ValueError, TypeError):
             pass
+    if row["quality"] < BAD_PAGE_QUALITY:
+        return None
     try:
         layout = L.build_layout(book_id, page_no)
         layout_json, layout_text = L.to_storage(layout)

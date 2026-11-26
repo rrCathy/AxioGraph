@@ -5,8 +5,13 @@ import uuid
 
 from database import get_db
 import page_extractor as pe
+import page_service as ps
 
 router = APIRouter(tags=["workbench"])
+
+_NO_TEXT_LAYER = (
+    "no page in the window has a text layer (scanned pages) — view only"
+)
 
 
 class ExtractRequest(BaseModel):
@@ -41,6 +46,8 @@ def _require_book(book_id: str):
 def extract(book_id: str, body: ExtractRequest,
             x_task_id: str | None = Header(default=None)):
     _require_book(book_id)
+    if not ps.window_has_text_layer(book_id, body.start, body.end):
+        raise HTTPException(422, _NO_TEXT_LAYER)
     task_id = x_task_id or str(uuid.uuid4())
     pe.register_task(task_id)
     try:
@@ -67,6 +74,8 @@ def auto_extract(book_id: str, body: AutoExtractRequest):
     POST /api/tasks/{task_id}/cancel to stop between windows.
     """
     _require_book(book_id)
+    if not ps.window_has_text_layer(book_id, body.start, body.end):
+        raise HTTPException(422, _NO_TEXT_LAYER)
     try:
         return pe.start_auto_extract(book_id, body.start, body.end, body.window_size)
     except ValueError as e:

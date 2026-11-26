@@ -61,6 +61,10 @@ export default function Workbench() {
   const [structuredText, setStructuredText] = useState(true)
   const [envPanelOpen, setEnvPanelOpen] = useState(false)
   const [activeEnvIndex, setActiveEnvIndex] = useState<number | null>(null)
+
+  // Pages without a text layer (scanned pages) are VIEW-ONLY by product rule:
+  // no OCR, no extraction, no selection actions — only the original page image.
+  const viewOnly = !!page && page.quality < 0.55
   const [promoteInit, setPromoteInit] = useState<(PromoteInit & { sourceLabel: string }) | null>(null)
   const [askSelection, setAskSelection] = useState<string | null>(null)
   const [aiRefreshKey, setAiRefreshKey] = useState(0)
@@ -782,16 +786,17 @@ export default function Workbench() {
               <Button
                 variant="primary"
                 className="w-full"
-                disabled={!total || task.active}
+                disabled={!total || task.active || viewOnly}
                 onClick={() => void analyze()}
               >
                 {t('workbench.analyze')}
               </Button>
               <Button
                 className="w-full"
-                disabled={!total || task.active || aiBusy}
+                disabled={!total || task.active || aiBusy || viewOnly}
                 loading={aiBusy}
                 onClick={() => void markPageRead()}
+                title={viewOnly ? t('workbench.scannedViewOnly') : undefined}
               >
                 {t('ai.readBtn')}
               </Button>
@@ -809,17 +814,17 @@ export default function Workbench() {
               {moreActionsOpen && (
                 <>
                   <div className="grid grid-cols-2 gap-1.5">
-                    <Button size="sm" disabled={!total || task.active} onClick={() => void runVisionOcr()}>
+                    <Button size="sm" disabled={!total || task.active || viewOnly} onClick={() => void runVisionOcr()}>
                       {t('workbench.visionOcr')}
                     </Button>
-                    <Button size="sm" disabled={!total || task.active} onClick={() => void runOcr()}>
+                    <Button size="sm" disabled={!total || task.active || viewOnly} onClick={() => void runOcr()}>
                       {t('workbench.ocr')}
                     </Button>
                   </div>
                   <Button
                     size="sm"
                     variant={autoOpen ? 'primary' : 'ghost'}
-                    disabled={!total}
+                    disabled={!total || viewOnly}
                     onClick={() => setAutoOpen(!autoOpen)}
                   >
                     {autoOpen ? t('workbench.autoClose') : t('workbench.autoTitle')}
@@ -1005,6 +1010,11 @@ export default function Workbench() {
                 )}
                 {page ? (
                   <>
+                    {viewOnly && (
+                      <div className="shrink-0 px-3 py-2 border-b border-ag-line1 bg-ag-quoteBg text-caption text-ag-statusOcr" role="note">
+                        {t('workbench.scannedViewOnly')}
+                      </div>
+                    )}
                     <LayoutBar
                       layout={page.layout}
                       environments={page.environments}
