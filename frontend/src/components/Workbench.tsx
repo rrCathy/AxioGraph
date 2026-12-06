@@ -25,7 +25,7 @@ interface UndoState { label: string; run: () => void }
 
 export default function Workbench() {
   const { books, selectedBookId, selectBook, setStatus, setAlert,
-          confirmedSummaryOpen, setConfirmedSummaryOpen } = useAppStore()
+          confirmedSummaryOpen, setConfirmedSummaryOpen, bumpGraph } = useAppStore()
   const { t } = useI18n()
   const bookId = selectedBookId
 
@@ -501,6 +501,7 @@ export default function Workbench() {
       const r = await api.aiReadPage(bookId, pageNo)
       setAiRefreshKey((k) => k + 1)
       setTab('ai')
+      bumpGraph()
       if (r.reason) {
         setMsg(r.reason)
         setStatus(r.reason)

@@ -54,6 +54,7 @@ export interface NodeDetail {
   chapter: string
   metadata: string
   created_at: string
+  review_status?: string
 }
 
 export interface PageInfo {

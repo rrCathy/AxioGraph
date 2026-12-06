@@ -1,13 +1,15 @@
 import { useState, useEffect, useMemo } from 'react'
-import { getNodeDetail, updateNode, deleteNode, getGraph, translateText, setNodeTags, getTagList } from '../services/api'
+import { getNodeDetail, updateNode, deleteNode, getGraph, translateText, setNodeTags, getTagList, aiReviewNode, listRelationTargets, createEdge, deleteEdge } from '../services/api'
 import { useAppStore } from '../stores/appStore'
-import type { NodeDetail as INodeDetail, TagPair } from '../types'
+import type { NodeDetail as INodeDetail, TagPair, RelationTarget } from '../types'
 import MathContent from './MathContent'
 import { useI18n } from '../i18n/useI18n'
 import Button from './ui/Button'
 import ConfirmDialog from './ui/ConfirmDialog'
 import { EntityBadge } from './ui/Badge'
 import { entityMetaOf } from '../theme/entityMeta'
+
+const RELATION_TYPES = ['DEPENDS_ON', 'GENERALIZES', 'PROVES', 'BUILDS_ON', 'EXAMPLE_OF'] as const
 
 interface StructuredContent {
   statement?: string
@@ -54,7 +56,14 @@ export default function NodeDetail({ nodeId }: { nodeId: string }) {
   const [tagGroup, setTagGroup] = useState('学科')
   const [tagValue, setTagValue] = useState('')
   const [tagSaving, setTagSaving] = useState(false)
-  const { selectNode, setGraphData, selectedBookId, lang } = useAppStore()
+  const [reviewBusy, setReviewBusy] = useState<'' | 'accept' | 'reject'>('')
+  const [edgeFormOpen, setEdgeFormOpen] = useState(false)
+  const [edgeDir, setEdgeDir] = useState<'out' | 'in'>('out')
+  const [edgeType, setEdgeType] = useState<string>('DEPENDS_ON')
+  const [edgeTargetId, setEdgeTargetId] = useState('')
+  const [edgeBusy, setEdgeBusy] = useState(false)
+  const [targets, setTargets] = useState<RelationTarget[]>([])
+  const { selectNode, setGraphData, selectedBookId, lang, graphData, bumpGraph, setStatus } = useAppStore()
   const { t } = useI18n()
 
   const sectionLabels = lang === 'en' ? SECTION_LABELS_EN : SECTION_LABELS
@@ -94,6 +103,7 @@ export default function NodeDetail({ nodeId }: { nodeId: string }) {
       setGraphData(data)
       getTagList(selectedBookId).then(setTagGroups).catch(() => {})
     }
+    bumpGraph()
     setTagSaving(false)
   }
 
@@ -107,6 +117,7 @@ export default function NodeDetail({ nodeId }: { nodeId: string }) {
       const data = await getGraph(selectedBookId)
       setGraphData(data)
     }
+    bumpGraph()
   }
 
   const handleDelete = async () => {
@@ -116,6 +127,83 @@ export default function NodeDetail({ nodeId }: { nodeId: string }) {
     if (selectedBookId) {
       const data = await getGraph(selectedBookId)
       setGraphData(data)
+    }
+    bumpGraph()
+  }
+
+  // ── AI review (ai_pending nodes): accept into graph / send to rework ──
+
+  const refreshGraphData = async () => {
+    if (!selectedBookId) return
+    const data = await getGraph(selectedBookId)
+    setGraphData(data)
+    bumpGraph()
+  }
+
+  const handleReview = async (accept: boolean) => {
+    setReviewBusy(accept ? 'accept' : 'reject')
+    setError(null)
+    try {
+      await aiReviewNode(nodeId, { accept })
+      await refreshGraphData()
+      const fresh = await getNodeDetail(nodeId)
+      if (fresh && fresh.id) setNode(fresh)
+      setStatus(accept ? t('node.reviewAccepted') : t('node.reviewRejected'))
+    } catch (e) {
+      setError(`${t('node.reviewFail')}${String(e).slice(0, 100)}`)
+    } finally {
+      setReviewBusy('')
+    }
+  }
+
+  // ── Relations: list / remove / add without deleting the node ─────────
+
+  const relatedEdges = useMemo(() => {
+    const edges = graphData?.elements?.edges ?? []
+    return edges.filter((e: any) => e.data.source === nodeId || e.data.target === nodeId)
+  }, [graphData, nodeId])
+
+  const nodeNameOf = (id: string) => {
+    const nodes = graphData?.elements?.nodes ?? []
+    return nodes.find((x: any) => x.data.id === id)?.data?.name ?? id.slice(0, 8)
+  }
+
+  const openEdgeForm = () => {
+    setEdgeFormOpen(true)
+    setEdgeTargetId('')
+    if (selectedBookId) {
+      listRelationTargets(selectedBookId, nodeId).then(setTargets).catch(() => setTargets([]))
+    }
+  }
+
+  const handleAddEdge = async () => {
+    if (!selectedBookId || !edgeTargetId || edgeBusy) return
+    setEdgeBusy(true)
+    setError(null)
+    try {
+      await createEdge({
+        book_id: selectedBookId,
+        source_id: edgeDir === 'out' ? nodeId : edgeTargetId,
+        target_id: edgeDir === 'out' ? edgeTargetId : nodeId,
+        relation_type: edgeType,
+      })
+      await refreshGraphData()
+      setEdgeFormOpen(false)
+      setStatus(t('node.edgeAdded'))
+    } catch (e) {
+      setError(`${t('node.reviewFail')}${String(e).slice(0, 100)}`)
+    } finally {
+      setEdgeBusy(false)
+    }
+  }
+
+  const handleDeleteEdge = async (edgeId: string) => {
+    try {
+      await deleteEdge(Number(edgeId))
+      await refreshGraphData()
+      setStatus(t('node.edgeDeleted'))
+    } catch (e) {
+      setError(`${t('node.reviewFail')}${String(e).slice(0, 100)}`)
     }
   }
 
@@ -168,6 +256,22 @@ export default function NodeDetail({ nodeId }: { nodeId: string }) {
         </div>
       ) : (
         <>
+          {node.review_status === 'ai_pending' && (
+            <div className="flex items-center gap-2 mb-3 px-3 py-2 rounded-card border border-dashed border-ag-cinnabar/60 bg-ag-quoteBg">
+              <span className="text-micro ag-mono text-ag-cinnabar">{t('node.reviewPending')}</span>
+              <div className="ml-auto flex gap-1.5">
+                <Button size="sm" variant="primary" loading={reviewBusy === 'accept'}
+                        onClick={() => void handleReview(true)}>
+                  ✓ {t('node.reviewAccept')}
+                </Button>
+                <Button size="sm" variant="danger" loading={reviewBusy === 'reject'}
+                        onClick={() => void handleReview(false)}>
+                  ✗ {t('node.reviewReject')}
+                </Button>
+              </div>
+            </div>
+          )}
+
           <h3 className="text-h2 font-medium mb-1 text-ag-ink1 leading-tight">
             <MathContent text={node.name} />
           </h3>
@@ -231,6 +335,90 @@ export default function NodeDetail({ nodeId }: { nodeId: string }) {
                 {t('node.addTag')}
               </Button>
             </div>
+          </div>
+
+          {/* Relations: view / remove / add without deleting the node */}
+          <div className="mb-4">
+            <p className="text-caption text-ag-ink3 mb-1.5">
+              {t('node.relations')}（{relatedEdges.length}）
+            </p>
+            {relatedEdges.length === 0 && (
+              <span className="text-micro text-ag-ink3">{t('node.noRelations')}</span>
+            )}
+            <div className="flex flex-col gap-1 mb-1.5">
+              {relatedEdges.map((e: any) => {
+                const out = e.data.source === nodeId
+                return (
+                  <div key={String(e.data.id)} className="flex items-center gap-1.5 text-caption text-ag-ink2">
+                    <span className="ag-mono text-micro text-ag-ink3 px-1.5 py-0.5 rounded-badge border border-ag-line2 bg-ag-bg2 whitespace-nowrap">
+                      {t(`graph.relations.${e.data.relation_type}`)}
+                    </span>
+                    <span className="truncate">
+                      {out ? '→ ' : '← '}
+                      <MathContent text={nodeNameOf(out ? e.data.target : e.data.source)} />
+                    </span>
+                    <button
+                      onClick={() => void handleDeleteEdge(String(e.data.id))}
+                      disabled={edgeBusy}
+                      className="ag-focus-ring ml-auto text-ag-ink3 hover:text-ag-danger shrink-0"
+                      aria-label={t('node.edgeDeleted')}
+                    >✕</button>
+                  </div>
+                )
+              })}
+            </div>
+            {edgeFormOpen ? (
+              <div className="flex flex-col gap-1.5 p-2 rounded-card border border-ag-line2 bg-ag-bg3">
+                <div className="flex gap-1.5">
+                  <select
+                    value={edgeDir}
+                    onChange={(e) => setEdgeDir(e.target.value as 'out' | 'in')}
+                    className="ag-focus-ring text-micro bg-ag-bg2 border border-ag-line2 rounded-btn px-1.5 py-0.5 text-ag-ink2 flex-1"
+                    aria-label={t('node.addEdge')}
+                  >
+                    <option value="out">{t('node.edgeDirOut')}</option>
+                    <option value="in">{t('node.edgeDirIn')}</option>
+                  </select>
+                  <select
+                    value={edgeType}
+                    onChange={(e) => setEdgeType(e.target.value)}
+                    className="ag-focus-ring text-micro bg-ag-bg2 border border-ag-line2 rounded-btn px-1.5 py-0.5 text-ag-ink2 flex-1"
+                    aria-label={t('node.addEdge')}
+                  >
+                    {RELATION_TYPES.map((k) => (
+                      <option key={k} value={k}>{t(`graph.relations.${k}`)}</option>
+                    ))}
+                  </select>
+                </div>
+                <select
+                  value={edgeTargetId}
+                  onChange={(e) => setEdgeTargetId(e.target.value)}
+                  className="ag-focus-ring text-caption bg-ag-bg2 border border-ag-line2 rounded-btn px-1.5 py-1 text-ag-ink2 w-full"
+                  aria-label={t('node.edgeTarget')}
+                >
+                  <option value="">{t('node.edgeTarget')}…</option>
+                  {targets.map((tg) => (
+                    <option key={tg.id} value={tg.id}>[{tg.entity_type}] {tg.name}</option>
+                  ))}
+                </select>
+                <div className="flex gap-1.5 justify-end">
+                  <Button size="sm" variant="ghost" onClick={() => setEdgeFormOpen(false)}>
+                    {t('node.cancel')}
+                  </Button>
+                  <Button size="sm" variant="primary" disabled={!edgeTargetId}
+                          loading={edgeBusy} onClick={() => void handleAddEdge()}>
+                    {t('node.addEdge')}
+                  </Button>
+                </div>
+              </div>
+            ) : (
+              <Button size="sm" variant="ghost" onClick={openEdgeForm}>
+                + {t('node.addEdge')}
+              </Button>
+            )}
+            {targets.length === 0 && edgeFormOpen && (
+              <p className="text-micro text-ag-ink3 mt-1">{t('node.noTargets')}</p>
+            )}
           </div>
 
           {structured ? (

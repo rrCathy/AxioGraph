@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, useCallback } from 'react'
 import cytoscape, { Core } from 'cytoscape'
+import dagre from 'cytoscape-dagre'
 import { readThemePalette, buildCyStyle } from '../theme/themePalette'
 import { THEME_EVENT } from '../theme/theme'
 import { entityKeyOf, ENTITY_META, type EntityKey } from '../theme/entityMeta'
@@ -8,6 +9,8 @@ import RecyclePanel from './graph/RecyclePanel'
 import { useAppStore } from '../stores/appStore'
 import { searchNodes, getGraph, getTagList, batchDeleteNodes, batchAddTags, recycleRestore } from '../services/api'
 import { useI18n } from '../i18n/useI18n'
+
+cytoscape.use(dagre)
 
 // ─── Force simulation constants ───
 const REPULSION = 8000
@@ -28,6 +31,7 @@ export default function GraphView() {
   const runningRef = useRef(true)
 
   const [simRunning, setSimRunning] = useState(true)
+  const [hierView, setHierView] = useState(false)
   const { graphData, setGraphData, selectedBookId, books, selectNode, selectBook, lang, selectedNodeId } = useAppStore()
   const selectedBook = books.find((b) => b.id === selectedBookId)
   const { t } = useI18n()
@@ -35,19 +39,33 @@ export default function GraphView() {
   // The graph tab must load its own data: previously only the books-tab
   // "查看图谱" button fetched it, so switching straight to the graph tab
   // after promoting nodes showed an endless spinner ("打不开").
+  // graphVersion in deps: any graph write elsewhere (ai-read in the
+  // workbench, promote, review) re-fetches — no browser refresh needed.
+  const graphVersion = useAppStore((s) => s.graphVersion)
   const [graphLoading, setGraphLoading] = useState(false)
   const [loadSeq, setLoadSeq] = useState(0)
   useEffect(() => {
-    if (!selectedBookId || graphData) { setGraphLoading(false); return }
+    if (!selectedBookId) { setGraphLoading(false); return }
+    if (!graphData) setGraphLoading(true) // silent refresh when data exists
     let cancelled = false
-    setGraphLoading(true)
     getGraph(selectedBookId)
       .then((d) => { if (!cancelled) setGraphData(d) })
       .catch(() => { /* keep the empty state; user can retry */ })
       .finally(() => { if (!cancelled) setGraphLoading(false) })
     return () => { cancelled = true }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedBookId, graphData, loadSeq])
+  }, [selectedBookId, graphVersion, loadSeq])
+
+  // Multi-tab / backend-triggered writes don't bump graphVersion; a window
+  // focus re-fetch covers those (e.g. curl ai-read, second browser tab).
+  useEffect(() => {
+    const onFocus = () => {
+      if (!selectedBookId) return
+      getGraph(selectedBookId).then(setGraphData).catch(() => {})
+    }
+    window.addEventListener('focus', onFocus)
+    return () => window.removeEventListener('focus', onFocus)
+  }, [selectedBookId, setGraphData])
 
   // Translate a raw relation_type to the display label based on current language
   const getRelationLabel = useCallback((relationType: string): string => {
@@ -402,6 +420,35 @@ export default function GraphView() {
     }
   }
 
+  // Hierarchy view: dagre layers the graph left-to-right like a neural
+  // network diagram — base concepts on the left, advanced theorems on the
+  // right, edge labels hidden so layers read clean. Force sim parked.
+  const toggleHierView = () => {
+    const cy = cyRef.current
+    if (!cy || cy.destroyed()) return
+    const next = !hierView
+    setHierView(next)
+    if (next) {
+      runningRef.current = false
+      setSimRunning(false)
+      cy.edges().forEach((edge) => { edge.data('label', '') })
+      cy.layout({
+        name: 'dagre', rankDir: 'LR', nodeSep: 26, rankSep: 150,
+        edgeSep: 10, animate: true, animationDuration: 500,
+      } as any).run()
+      cy.fit(undefined, 40)
+    } else {
+      cy.edges().forEach((edge) => {
+        const rel = edge.data('relation_type')
+        if (rel) edge.data('label', getRelationLabel(rel))
+      })
+      cy.layout({ name: 'cose', idealEdgeLength: 120, nodeOverlap: 20, animate: true } as any).run()
+      runningRef.current = true
+      setSimRunning(true)
+      forceTick(cy)
+    }
+  }
+
   // ─── Batch ops on the selected set ───
   const batchDelete = async () => {
     if (!selectedBookId || selectedIds.size === 0 || batchBusy) return
@@ -556,6 +603,16 @@ export default function GraphView() {
             title={simRunning ? 'Pause force simulation' : 'Resume force simulation'}
           >
             {simRunning ? '● Live' : '▶ Paused'}
+          </button>
+          <span className="w-px h-3 bg-border-subtle" />
+          <button
+            onClick={toggleHierView}
+            className={`px-2 py-0.5 text-xs font-medium rounded transition ${
+              hierView ? 'bg-accent-green/20 text-accent-green' : 'bg-surface-hover text-text-muted hover:text-text-primary'
+            }`}
+            title={hierView ? 'Back to force layout' : 'Layer by dependency (top-down)'}
+          >
+            {hierView ? '⏬ 层级' : '🌐 力导'}
           </button>
           <span className="w-px h-3 bg-border-subtle" />
           <button
