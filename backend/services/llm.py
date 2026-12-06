@@ -22,7 +22,7 @@ def _make_client(api_key: str, base_url: str, *, async_client: bool = False):
             else httpx.Client(trust_env=False, timeout=timeout)
         )
         return cls(api_key=api_key, base_url=base_url,
-                   http_client=http_client, max_retries=0)
+                   http_client=http_client, max_retries=2)
     return cls(api_key=api_key, base_url=base_url, timeout=120.0, max_retries=2)
 
 
