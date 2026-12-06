@@ -187,6 +187,86 @@ def delete_node(node_id: str):
     conn.close()
 
 
+def _node_embed_text(name: str, content: str | None) -> str:
+    """Text fed to the embedding model: name dominates, content adds context."""
+    text = (content or "").strip()
+    return f"{name.strip()}\n{text[:1200]}" if text else name.strip()
+
+
+def ensure_node_vectors(book_id: str) -> int:
+    """Backfill node_embeddings rows for live nodes whose text changed.
+
+    Content-hash keyed: unchanged nodes keep their cached vector, so a
+    steady-state search costs one embedding call (the query itself) and
+    edits re-embed lazily. Rows for recycled/gone nodes are dropped here
+    (soft delete keeps graph_nodes rows, so cascade does not cover them).
+    Returns the number of vectors (re)computed.
+    """
+    import hashlib
+
+    from services.embed import embed_texts
+
+    conn = get_db()
+    try:
+        nodes = conn.execute(
+            "SELECT id, name, content FROM graph_nodes WHERE book_id = ? AND deleted = 0",
+            (book_id,)).fetchall()
+        wanted = {}
+        for n in nodes:
+            text = _node_embed_text(n["name"], n["content"])
+            wanted[n["id"]] = (text, hashlib.sha1(text.encode()).hexdigest())
+        cached = {r["node_id"]: r["content_hash"]
+                  for r in conn.execute("SELECT node_id, content_hash FROM node_embeddings")}
+        gone = [nid for nid in cached if nid not in wanted]
+        if gone:
+            conn.executemany("DELETE FROM node_embeddings WHERE node_id = ?",
+                             [(g,) for g in gone])
+            conn.commit()
+        stale = [nid for nid, (_, h) in wanted.items() if cached.get(nid) != h]
+        if not stale:
+            return 0
+        vectors = embed_texts([wanted[nid][0] for nid in stale])
+        conn.executemany(
+            "INSERT OR REPLACE INTO node_embeddings (node_id, content_hash, vector) "
+            "VALUES (?, ?, ?)",
+            [(nid, wanted[nid][1], json.dumps(v)) for nid, v in zip(stale, vectors)])
+        conn.commit()
+        return len(stale)
+    finally:
+        conn.close()
+
+
+def search_nodes_semantic(query: str, book_id: str, top_k: int = 8) -> list[dict]:
+    """Top-k live nodes ranked by cosine(query, name+content) embeddings.
+
+    Raises on gateway failure — callers surface that to the UI instead of
+    silently degrading to LIKE search (the user must know which mode ran).
+    """
+    from services.embed import embed_texts, cosine
+
+    ensure_node_vectors(book_id)
+    qvec = embed_texts([query])[0]
+    conn = get_db()
+    try:
+        rows = conn.execute("""
+            SELECT n.id, n.book_id, n.entity_type, n.name, n.content, n.chapter,
+                   n.page_start, n.page_end, n.review_status, n.created_by, n.tags,
+                   e.vector AS vector_json
+            FROM graph_nodes n
+            JOIN node_embeddings e ON e.node_id = n.id
+            WHERE n.book_id = ? AND n.deleted = 0
+        """, (book_id,)).fetchall()
+    finally:
+        conn.close()
+    scored = []
+    for r in rows:
+        d = dict(r)
+        d["score"] = round(cosine(qvec, json.loads(d.pop("vector_json"))), 4)
+        scored.append(d)
+    scored.sort(key=lambda x: x["score"], reverse=True)
+    return scored[:top_k]
+
+
 def search_nodes(query: str, book_id: str | None = None) -> list[dict]:
     conn = get_db()
     if book_id:

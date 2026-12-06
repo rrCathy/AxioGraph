@@ -139,6 +139,16 @@ def init_db():
             FOREIGN KEY (book_id) REFERENCES books(id) ON DELETE CASCADE
         );
 
+        -- Semantic node search cache: one vector per live node, invalidated
+        -- by content hash (see graph_store.ensure_node_vectors). Foreign key
+        -- ON DELETE CASCADE clears rows when a node is hard-deleted.
+        CREATE TABLE IF NOT EXISTS node_embeddings (
+            node_id TEXT PRIMARY KEY,
+            content_hash TEXT NOT NULL,
+            vector TEXT NOT NULL,
+            FOREIGN KEY (node_id) REFERENCES graph_nodes(id) ON DELETE CASCADE
+        );
+
         CREATE INDEX IF NOT EXISTS idx_pages_book ON pages(book_id);
         CREATE INDEX IF NOT EXISTS idx_candidates_book ON candidates(book_id, status);
         CREATE INDEX IF NOT EXISTS idx_qa_page ON qa_records(book_id, page_no);

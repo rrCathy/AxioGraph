@@ -1,7 +1,8 @@
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 import graph_store as gs
-from graph_store import get_graph_for_book, get_node_detail, update_node, delete_node, search_nodes
+from graph_store import (get_graph_for_book, get_node_detail, update_node,
+                         delete_node, search_nodes, search_nodes_semantic)
 
 router = APIRouter(prefix="/api/graph", tags=["graph"])
 
@@ -80,9 +81,20 @@ def delete_node_endpoint(node_id: str):
 
 
 @router.get("/search/{book_id}")
-def search_in_book(book_id: str, q: str = ""):
+def search_in_book(book_id: str, q: str = "", semantic: bool = False, top_k: int = 8):
+    """Keyword (LIKE) search, or semantic (embedding cosine) when asked.
+
+    Semantic mode embeds the query and ranks live nodes by name+content
+    similarity; a gateway failure surfaces as 502 so the UI can show why
+    nothing came back instead of silently returning keyword results.
+    """
     if not q:
         return []
+    if semantic:
+        try:
+            return search_nodes_semantic(q, book_id, top_k=top_k)
+        except Exception as e:
+            raise HTTPException(502, f"Semantic search unavailable: {e}")
     return search_nodes(q, book_id)
 
 

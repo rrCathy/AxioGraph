@@ -45,8 +45,13 @@ export async function deleteNode(nodeId: string) {
   return res.json()
 }
 
-export async function searchNodes(bookId: string, query: string) {
-  const res = await fetch(`${BASE}/graph/search/${bookId}?q=${encodeURIComponent(query)}`)
+export async function searchNodes(bookId: string, query: string, semantic = false) {
+  const flag = semantic ? '&semantic=true' : ''
+  const res = await fetch(`${BASE}/graph/search/${bookId}?q=${encodeURIComponent(query)}${flag}`)
+  if (!res.ok) {
+    const detail = await res.json().catch(() => ({}))
+    throw new Error(detail?.detail || `search failed (${res.status})`)
+  }
   return res.json()
 }
 

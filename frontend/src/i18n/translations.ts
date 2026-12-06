@@ -25,6 +25,10 @@ export const t = {
       nodes: 'nodes', edges: 'edges', live: '● Live', paused: '▶ Paused',
       dragHint: '拖拽节点固定 · 滚轮缩放',
       searchPlaceholder: '搜索节点...', noResults: '无匹配结果',
+      semanticPlaceholder: '语义搜索，如：什么决定一个群的结构',
+      modeKeywordTitle: '关键词搜索（子串匹配）。点击切换为语义搜索',
+      modeSemanticTitle: '语义搜索（自然语言，LLM 嵌入）。点击切换为关键词搜索',
+      semanticUnavailable: '语义搜索不可用（LLM 网关未响应）',
       relations: {
         DEPENDS_ON: '依赖于',
         GENERALIZES: '推广',
@@ -206,6 +210,10 @@ export const t = {
       nodes: 'nodes', edges: 'edges', live: '● Live', paused: '▶ Paused',
       dragHint: 'Drag nodes to pin · Scroll to zoom',
       searchPlaceholder: 'Search nodes...', noResults: 'No results',
+      semanticPlaceholder: "Semantic search, e.g. what determines a group's structure",
+      modeKeywordTitle: 'Keyword search (substring match). Click to switch to semantic',
+      modeSemanticTitle: "Semantic search (natural language, LLM embeddings). Click to switch to keyword",
+      semanticUnavailable: 'Semantic search unavailable (LLM gateway not responding)',
       relations: {
         DEPENDS_ON: 'Depends On',
         GENERALIZES: 'Generalizes',

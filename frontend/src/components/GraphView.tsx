@@ -78,6 +78,8 @@ export default function GraphView() {
   const [searchResults, setSearchResults] = useState<any[]>([])
   const [searchOpen, setSearchOpen] = useState(false)
   const [searching, setSearching] = useState(false)
+  const [semanticMode, setSemanticMode] = useState(false)
+  const [searchError, setSearchError] = useState(false)
   const searchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const [typeFilter, setTypeFilter] = useState<EntityKey | null>(null)
@@ -141,29 +143,32 @@ export default function GraphView() {
     })
   }, [typeFilter, tagFilter, selectedIds, graphData])
 
-  // Debounced search
+  // Debounced search (keyword LIKE, or semantic embedding cosine)
   useEffect(() => {
     if (searchTimerRef.current) clearTimeout(searchTimerRef.current)
     if (!searchQuery.trim() || !selectedBookId) {
       setSearchResults([])
+      setSearchError(false)
       setSearchOpen(false)
       return
     }
     setSearching(true)
     searchTimerRef.current = setTimeout(async () => {
       try {
-        const data = await searchNodes(selectedBookId, searchQuery.trim())
+        const data = await searchNodes(selectedBookId, searchQuery.trim(), semanticMode)
         const nodes = data.nodes || data || []
         setSearchResults(Array.isArray(nodes) ? nodes.slice(0, 10) : [])
+        setSearchError(false)
         setSearchOpen(true)
       } catch {
         setSearchResults([])
+        setSearchError(true)
       } finally {
         setSearching(false)
       }
-    }, 300)
+    }, semanticMode ? 500 : 300)
     return () => { if (searchTimerRef.current) clearTimeout(searchTimerRef.current) }
-  }, [searchQuery, selectedBookId])
+  }, [searchQuery, selectedBookId, semanticMode])
 
   // Close search dropdown on Escape
   useEffect(() => {
@@ -766,13 +771,20 @@ export default function GraphView() {
       <div className="absolute top-3 right-3 z-20">
         <div className="relative">
           <div className="flex items-center bg-surface-card/90 backdrop-blur-sm rounded-lg border border-border-subtle px-2.5 py-1.5 gap-1.5">
-            <span className="text-xs text-text-dim">{searching ? '\u23F3' : '\u{1F50D}'}</span>
+            <button
+              onClick={() => setSemanticMode((m) => !m)}
+              title={semanticMode ? t('graph.modeSemanticTitle') : t('graph.modeKeywordTitle')}
+              aria-pressed={semanticMode}
+              className="text-xs shrink-0 hover:scale-110 transition-transform"
+            >
+              {searching ? '\u23F3' : semanticMode ? '\u2728' : '\u{1F50D}'}
+            </button>
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               onFocus={() => searchResults.length > 0 && setSearchOpen(true)}
-              placeholder={t('graph.searchPlaceholder')}
+              placeholder={semanticMode ? t('graph.semanticPlaceholder') : t('graph.searchPlaceholder')}
               className="bg-transparent text-xs text-text-primary w-36 outline-none placeholder:text-text-dim"
             />
             {searchQuery && (
@@ -803,6 +815,11 @@ export default function GraphView() {
                         {node.entity_type}
                       </span>
                     )}
+                    {semanticMode && typeof node.score === 'number' && (
+                      <span className="text-2xs text-text-dim ml-auto shrink-0">
+                        {Math.round(node.score * 100)}%
+                      </span>
+                    )}
                   </div>
                 </button>
               ))}
@@ -811,7 +828,7 @@ export default function GraphView() {
 
           {searchOpen && searchQuery && searchResults.length === 0 && !searching && (
             <div className="absolute top-full mt-1 right-0 w-64 bg-surface-card rounded-lg border border-border-subtle shadow-lg px-3 py-3 text-xs text-text-muted text-center">
-              {t('graph.noResults')}
+              {searchError && semanticMode ? t('graph.semanticUnavailable') : t('graph.noResults')}
             </div>
           )}
         </div>
