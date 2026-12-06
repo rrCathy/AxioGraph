@@ -435,3 +435,22 @@ export async function recyclePurgeAll(bookId: string) {
   const res = await fetch(`${BASE}/books/${bookId}/recycle/purge-all`, { method: 'POST' })
   return res.ok
 }
+
+export async function getAiSettings(): Promise<import('../types').AiSettings> {
+  const res = await fetch(`${BASE}/settings`)
+  if (!res.ok) throw new Error(`load settings failed (${res.status})`)
+  return res.json()
+}
+
+export async function putAiSettings(values: Partial<Record<keyof import('../types').AiSettings, string | null>>): Promise<import('../types').AiSettings> {
+  const res = await fetch(`${BASE}/settings`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ values }),
+  })
+  if (!res.ok) {
+    const detail = await res.json().catch(() => ({}))
+    throw new Error(detail?.detail || `save settings failed (${res.status})`)
+  }
+  return res.json()
+}

@@ -149,6 +149,15 @@ def init_db():
             FOREIGN KEY (node_id) REFERENCES graph_nodes(id) ON DELETE CASCADE
         );
 
+        -- Runtime AI configuration set from the frontend settings dialog.
+        -- Non-null rows override the .env defaults read by config.Settings;
+        -- deleting a row falls back to .env (see services/runtime_settings.py).
+        CREATE TABLE IF NOT EXISTS app_settings (
+            key TEXT PRIMARY KEY,
+            value TEXT NOT NULL,
+            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        );
+
         CREATE INDEX IF NOT EXISTS idx_pages_book ON pages(book_id);
         CREATE INDEX IF NOT EXISTS idx_candidates_book ON candidates(book_id, status);
         CREATE INDEX IF NOT EXISTS idx_qa_page ON qa_records(book_id, page_no);

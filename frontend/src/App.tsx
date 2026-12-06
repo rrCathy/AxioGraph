@@ -1,6 +1,7 @@
 import { lazy, Suspense, useState } from 'react'
 import Layout from './components/Layout'
 import Workbench from './components/Workbench'
+import SettingsDialog from './components/ui/SettingsDialog'
 const UploadBook = lazy(() => import('./components/UploadBook'))
 const GraphView = lazy(() => import('./components/GraphView'))
 const NodeDetail = lazy(() => import('./components/NodeDetail'))
@@ -18,6 +19,7 @@ export default function App() {
   const { t, lang, setLang } = useI18n()
   const { mode, setMode } = useTheme()
   const [tab, setTab] = useState<Tab>('workbench')
+  const [settingsOpen, setSettingsOpen] = useState(false)
 
   const selectedBook = books.find((b) => b.id === selectedBookId)
 
@@ -62,6 +64,14 @@ export default function App() {
                 </span>
               </div>
             )}
+            <button
+              onClick={() => setSettingsOpen(true)}
+              className="ag-focus-ring px-2.5 py-1 text-caption rounded-btn bg-ag-bg2 border border-ag-line2 text-ag-ink3 hover:text-ag-ink1 hover:bg-ag-bg4 transition-colors"
+              title={t('settings.title')}
+              aria-haspopup="dialog"
+            >
+              {'\u2699'} AI
+            </button>
             <select
               value={mode}
               onChange={(e) => setMode(e.target.value as ThemeMode)}
@@ -137,6 +147,7 @@ export default function App() {
           </Suspense>
         </div>
       </div>
+      <SettingsDialog open={settingsOpen} onClose={() => setSettingsOpen(false)} />
     </Layout>
   )
 }

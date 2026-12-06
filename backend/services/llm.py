@@ -77,21 +77,23 @@ def get_llm(task: str = "extraction") -> FreeAPIProvider:
     """Return the FreeLLMAPI client.
 
     `task` is kept for call-site compatibility (extraction / chat / translate
-    now share one endpoint); it no longer selects a provider.
+    now share one endpoint); it no longer selects a provider. Config comes
+    from runtime_settings (frontend dialog overrides > .env), read per call
+    so saving the settings dialog takes effect without a restart.
     """
-    from config import settings
+    from services.runtime_settings import get_effective
     return FreeAPIProvider(
-        settings.freeapi_api_key,
-        settings.freeapi_base_url,
-        settings.freeapi_model,
+        get_effective("freeapi_api_key"),
+        get_effective("freeapi_base_url"),
+        get_effective("freeapi_model"),
     )
 
 
 def get_vision_model() -> str:
     """Model id used for image-input calls (page OCR, TOC parsing).
 
-    Overridable via FREEAPI_VISION_MODEL in backend/.env; the default comes
-    from the bake-off recorded in docs/sop/vision-ocr-bakeoff.md.
+    Frontend settings override > FREEAPI_VISION_MODEL in backend/.env; the
+    last fallback is the bake-off winner in docs/sop/vision-ocr-bakeoff.md.
     """
-    from config import settings
-    return settings.freeapi_vision_model or "glm-4.6v-flash"
+    from services.runtime_settings import get_effective
+    return get_effective("freeapi_vision_model") or "glm-4.6v-flash"

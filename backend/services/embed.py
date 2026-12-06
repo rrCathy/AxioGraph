@@ -15,12 +15,22 @@ from config import settings
 _client = None
 
 
+def reset_client() -> None:
+    """Drop the cached client so the next call picks up new endpoint config
+    (called by runtime_settings.update after the user saves the dialog)."""
+    global _client
+    _client = None
+
+
 def _get_client():
     global _client
     if _client is None:
+        from services import runtime_settings
         from services.llm import _make_client  # loopback proxy bypass + retries
 
-        _client = _make_client(settings.freeapi_api_key, settings.freeapi_base_url)
+        _client = _make_client(
+            runtime_settings.get_effective("freeapi_api_key"),
+            runtime_settings.get_effective("freeapi_base_url"))
     return _client
 
 
@@ -28,12 +38,13 @@ def embed_texts(texts: list[str], batch_size: int = 32) -> list[list[float]]:
     """Embed a list of texts, in gateway-friendly batches. Order preserved."""
     if not texts:
         return []
+    from services import runtime_settings
     client = _get_client()
     out: list[list[float]] = []
+    model = runtime_settings.get_effective("freeapi_embedding_model")
     for i in range(0, len(texts), batch_size):
         batch = texts[i:i + batch_size]
-        resp = client.embeddings.create(
-            model=settings.freeapi_embedding_model, input=batch)
+        resp = client.embeddings.create(model=model, input=batch)
         data = sorted(resp.data, key=lambda d: d.index)
         if len(data) != len(batch):
             raise RuntimeError(

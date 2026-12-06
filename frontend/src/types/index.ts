@@ -350,3 +350,11 @@ export interface AutoStatus {
   next_window: number | null
   error?: string
 }
+
+export interface AiSettings {
+  freeapi_base_url: string
+  freeapi_api_key: string
+  freeapi_model: string
+  freeapi_vision_model: string
+  freeapi_embedding_model: string
+}

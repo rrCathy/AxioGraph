@@ -48,7 +48,11 @@ Windows 有一条龙脚本：`.\start.ps1`（后端健康检查 + 前端）。
 
 ## LLM 接入
 
-前端不直连任何 LLM；后端只依赖**一个 OpenAI 兼容 chat 端点**，默认指向本机的 FreeLLMAPI 聚合网关（`127.0.0.1:31415`，一个本地 OpenAI 兼容聚合服务）。换任何兼容服务（vLLM、Ollama、OpenRouter、LM Studio）只需改 `backend/.env`：
+前端不直连任何 LLM；后端只依赖**一个 OpenAI 兼容 chat 端点**，默认指向本机的 FreeLLMAPI 聚合网关（`127.0.0.1:31415`，一个本地 OpenAI 兼容聚合服务）。
+
+**推荐配置方式：应用内设置面板**。启动后点顶栏右侧的「⚙ AI」按钮，填端点、API Key 和模型名，保存即时生效（存本地 SQLite，无需重启；清空字段回退 `.env` 默认），旁边「测试连接」当场验证。
+
+也可以直接编辑 `backend/.env`（模板见 `backend/.env.example`）：
 
 ```ini
 FREEAPI_BASE_URL=http://127.0.0.1:31415/v1   # 你的 OpenAI 兼容端点
@@ -60,7 +64,7 @@ FREEAPI_EMBEDDING_MODEL=auto                  # 嵌入模型
 
 **别用多模型聚合网关的 `auto`**：实测它会随机路由到思维链模型（输出带 "The user wants me to..." 前缀，直接破坏 JSON 解析）和坏节点（间歇 502）。固定一个能稳定输出裸 JSON 的非推理模型——本机实测 `agnes-3.0-flash` 3/3 成功、1.7–10.5s、JSON 3/3，才固定下来。嵌入调用不受此限。
 
-换 `FREEAPI_BASE_URL` 后前端**零改动**——接入点只在后端 `services/llm.py` 一个文件里。
+无论面板还是 `.env`，换端点都是**零前端改动**——接入点只在后端 `services/llm.py` 一个文件里。
 
 ## 识别能力（诚实口径）
 
